@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   EMPTY,
   Subject,
@@ -29,6 +30,7 @@ import {
   AppLoading,
   AppModal,
   AppPageHeader,
+  AppSearch,
   AppSelect,
   AppTextarea,
   SelectOption,
@@ -45,19 +47,32 @@ import {
   AdminEjecucionGeneracionViewModel,
   AdminReglaCuotaViewModel,
   EditAdminPagoContext,
+  GenerarCuotasAdeudadasRequest,
   RegisterAdminPagoFormValue,
   SocioCategoriaCuota,
 } from '../../../core/interfaces/admin-cuota.interface';
+import { OwedCuotasResultView } from '../../../core/mappers/owed-cuotas';
 import {
   currentAdminPeriod,
   formatCuotaImporte,
   mapReglaCuotaDtoToViewModel,
-  matchesAdminCuotaFilter,
   toDateInputValue,
 } from '../../../core/mappers/admin-cuota.mapper';
+import {
+  countCuotasByFilter,
+  cuotaListEmptyMessage,
+  selectCuotas,
+} from '../../../core/mappers/cuota-filter';
+import {
+  ADMIN_CUOTAS_FILTER_PARAM,
+  cuotasFilterFromQuery,
+  cuotasFilterQueryValue,
+} from '../../../core/mappers/reported-payment-link';
+import { socioMatchesQuery } from './add-owed-fees-modal/socio-search';
 import { formatPeriodLabel } from '../../../shared/utils';
 import { PaymentCard } from './payment-card/payment-card';
 import { RegisterPaymentModal } from './register-payment-modal/register-payment-modal';
+import { AddOwedFeesModal } from './add-owed-fees-modal/add-owed-fees-modal';
 import {
   EditPaymentModal,
   EditPaymentSave,
@@ -77,6 +92,18 @@ interface SummaryCard {
   value: string;
   icon: string;
   tone: 'success' | 'warning' | 'primary';
+}
+
+function cuotaMemberMatches(item: AdminCuotaListItem, query: string): boolean {
+  return socioMatchesQuery(
+    {
+      fullName: item.memberName,
+      firstName: '',
+      lastName: '',
+      memberCode: item.memberCode,
+    },
+    query,
+  );
 }
 
 function isApiError(error: unknown): error is ApiError {
@@ -101,11 +128,13 @@ function isApiError(error: unknown): error is ApiError {
     AppAlert,
     AppModal,
     AppInput,
+    AppSearch,
     AppSelect,
     AppTextarea,
     AppConfirmDialog,
     PaymentCard,
     RegisterPaymentModal,
+    AddOwedFeesModal,
     EditPaymentModal,
   ],
   templateUrl: './dues.html',
@@ -114,6 +143,8 @@ function isApiError(error: unknown): error is ApiError {
 })
 export class DuesPage {
   private readonly feeService = inject(FeeService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
@@ -126,7 +157,11 @@ export class DuesPage {
   protected readonly cuotas = signal<AdminCuotaListItem[]>([]);
   protected readonly summary = signal<AdminCuotasResumenViewModel | null>(null);
   protected readonly filter = signal<AdminCuotaFilter>('all');
+  protected readonly searchTerm = signal('');
   protected readonly paymentModalOpen = signal(false);
+  protected readonly owedFeesOpen = signal(false);
+  protected readonly owedFeesError = signal('');
+  protected readonly owedFeesResult = signal<OwedCuotasResultView | null>(null);
   protected readonly preselectedCuotaId = signal<string | null>(null);
   protected readonly editPaymentOpen = signal(false);
   protected readonly editPaymentContext = signal<EditAdminPagoContext | null>(null);
@@ -180,13 +215,19 @@ export class DuesPage {
     { value: 'ADHERENTE', label: 'Adherente' },
   ];
 
+  protected readonly filterCounts = computed(() =>
+    countCuotasByFilter(this.cuotas().map((item) => item.estado)),
+  );
+
   protected readonly filterTabs = computed<FilterTab[]>(() => {
-    const summary = this.summary();
+    const counts = this.filterCounts();
     return [
-      { value: 'all', label: 'Todos', count: summary?.totalCount ?? 0 },
-      { value: 'pending', label: 'Pendientes', count: summary?.pendingCount ?? 0 },
-      { value: 'approved', label: 'Aprobados', count: summary?.approvedCount ?? 0 },
-      { value: 'rejected', label: 'Rechazados', count: summary?.rejectedCount ?? 0 },
+      { value: 'all', label: 'Todos', count: counts.all },
+      { value: 'overdue', label: 'Vencidas', count: counts.overdue },
+      { value: 'pending', label: 'Pendientes', count: counts.pending },
+      { value: 'review', label: 'En revisión', count: counts.review },
+      { value: 'paid', label: 'Pagadas', count: counts.paid },
+      { value: 'rejected', label: 'Rechazadas', count: counts.rejected },
     ];
   });
 
@@ -214,9 +255,27 @@ export class DuesPage {
     ];
   });
 
-  protected readonly filteredPayments = computed(() => {
-    const filter = this.filter();
-    return this.cuotas().filter((item) => matchesAdminCuotaFilter(item, filter));
+  protected readonly filteredPayments = computed(() =>
+    selectCuotas(this.cuotas(), this.filter(), this.searchTerm(), cuotaMemberMatches),
+  );
+
+  protected readonly emptyMessage = computed(() =>
+    cuotaListEmptyMessage(
+      this.filter(),
+      this.filterCounts()[this.filter()],
+      this.searchTerm().trim().length > 0,
+    ),
+  );
+
+  protected readonly searchResultLabel = computed(() => {
+    const query = this.searchTerm().trim();
+    const count = this.filteredPayments().length;
+    if (!query || count === 0) {
+      return '';
+    }
+    const label = this.filterTabs().find((tab) => tab.value === this.filter())?.label ?? 'Todos';
+    const noun = count === 1 ? 'cuota encontrada' : 'cuotas encontradas';
+    return `${count} ${noun} en ${label}.`;
   });
 
   protected readonly viewState = computed<DuesViewState>(() => {
@@ -257,6 +316,13 @@ export class DuesPage {
   protected readonly formatPeriodLabel = formatPeriodLabel;
 
   constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const next = cuotasFilterFromQuery(params.get(ADMIN_CUOTAS_FILTER_PARAM));
+      if (next) {
+        this.filter.set(next);
+      }
+    });
+
     this.reglaForm.controls.categoria.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((value) => {
@@ -302,6 +368,16 @@ export class DuesPage {
 
   protected setFilter(filter: AdminCuotaFilter): void {
     this.filter.set(filter);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [ADMIN_CUOTAS_FILTER_PARAM]: cuotasFilterQueryValue(filter) },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected onSearch(term: string): void {
+    this.searchTerm.set(term);
   }
 
   protected openPaymentModal(cuota?: AdminCuotaListItem): void {
@@ -409,6 +485,49 @@ export class DuesPage {
 
   protected retry(): void {
     this.reload$.next();
+  }
+
+  protected openOwedFeesModal(): void {
+    if (this.submitting()) {
+      return;
+    }
+    this.owedFeesError.set('');
+    this.owedFeesResult.set(null);
+    this.owedFeesOpen.set(true);
+  }
+
+  protected closeOwedFeesModal(): void {
+    if (this.submitting()) {
+      return;
+    }
+    this.owedFeesOpen.set(false);
+    this.owedFeesError.set('');
+    this.owedFeesResult.set(null);
+  }
+
+  protected generateOwedFees(body: GenerarCuotasAdeudadasRequest): void {
+    if (this.submitting()) {
+      return;
+    }
+    this.submitting.set(true);
+    this.owedFeesError.set('');
+    this.feeService
+      .generateOwedAdminCuotas(body)
+      .pipe(
+        finalize(() => this.submitting.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (result) => {
+          this.owedFeesResult.set(result);
+          this.reload$.next();
+        },
+        error: (error: unknown) => {
+          this.owedFeesError.set(
+            isApiError(error) ? error.message : 'No se pudieron generar las cuotas adeudadas',
+          );
+        },
+      });
   }
 
   protected askGenerateFees(): void {

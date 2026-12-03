@@ -22,6 +22,7 @@ import {
   EditarPagoCuotaRequest,
   EstadoCuentaSocioResponseDto,
   GeneracionCuotasResponseDto,
+  GenerarCuotasAdeudadasRequest,
   ListarCuotasAdminParams,
   PagoResponseDto,
   ReglaCuotaActualizadaResponseDto,
@@ -52,6 +53,10 @@ import {
   mapReglaCuotaDtoToViewModel,
   mapResumenCuotasDtoToViewModel,
 } from '../mappers/admin-cuota.mapper';
+import {
+  OwedCuotasResultView,
+  mapOwedCuotasResponse,
+} from '../mappers/owed-cuotas';
 import { parseContentDispositionFileName } from '../mappers/admin-solicitud-socio.mapper';
 import { UserIdentityService } from './user-identity.service';
 
@@ -133,6 +138,22 @@ export class FeeService {
         context: this.silentContext,
       },
     );
+  }
+
+  /**
+   * POST `${apiBaseUrl}/admin/cuotas/adeudadas`
+   * Generates missing owed cuotas for one member. Does not register a payment.
+   * The response shape is not in the local Swagger, so the mapper only
+   * displays the properties the backend actually returns.
+   */
+  generateOwedAdminCuotas(
+    body: GenerarCuotasAdeudadasRequest,
+  ): Observable<OwedCuotasResultView> {
+    return this.http
+      .post<unknown>(`${this.adminCuotasBase}/adeudadas`, body, {
+        context: this.silentContext,
+      })
+      .pipe(map((response) => mapOwedCuotasResponse(response)));
   }
 
   /**

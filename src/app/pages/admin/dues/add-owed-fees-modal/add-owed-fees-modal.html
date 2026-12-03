@@ -1,0 +1,188 @@
+<app-modal
+  [open]="open()"
+  title="Agregar cuotas adeudadas"
+  subtitle="Genera cuotas faltantes de períodos anteriores, sin registrar un pago"
+  size="lg"
+  [closeDisabled]="submitting()"
+  [closeOnBackdrop]="!submitting()"
+  (close)="onClose()"
+>
+  @if (step() === 'result' && result(); as outcome) {
+    <div class="owed-fees">
+      <p class="owed-fees__lead">{{ outcome.summary }}</p>
+      <p class="owed-fees__note">El listado de Gestión de Cuotas ya se actualizó.</p>
+      @if (outcome.created.length) {
+        <section class="owed-fees__list">
+          <h3>Cuotas agregadas</h3>
+          <ul>
+            @for (item of outcome.created; track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        </section>
+      }
+      @if (outcome.existingPeriods.length) {
+        <section class="owed-fees__list">
+          <h3>Períodos que ya tenían cuota</h3>
+          <ul>
+            @for (period of outcome.existingPeriods; track $index) {
+              <li>{{ period }}</li>
+            }
+          </ul>
+        </section>
+      }
+      @if (outcome.skippedPeriods.length) {
+        <section class="owed-fees__list">
+          <h3>Períodos que no corresponden según la periodicidad</h3>
+          <ul>
+            @for (period of outcome.skippedPeriods; track $index) {
+              <li>{{ period }}</li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  } @else if (sociosLoading() && activeSocios().length === 0) {
+    <app-loading message="Cargando socios..." />
+  } @else if (step() === 'confirm') {
+    <div class="owed-fees">
+      @if (errorMessage()) {
+        <app-alert variant="error" [message]="errorMessage()" />
+      }
+      <p class="owed-fees__lead">{{ reviewSocioLabel() }}</p>
+      <p class="owed-fees__note">Membresía activa.</p>
+      <p class="owed-fees__lead">
+        Desde {{ reviewDesdeLabel() }} hasta {{ reviewHastaLabel() }} ({{ monthCount() }}
+        {{ monthCount() === 1 ? 'mes' : 'meses' }}).
+      </p>
+      <p class="owed-fees__note">
+        Se generarán las cuotas faltantes de ese rango. No se registra ningún pago ni se
+        envían correos. El servidor decide qué períodos corresponden por periodicidad y
+        cuáles ya existen.
+      </p>
+    </div>
+  } @else {
+    <form class="owed-fees" [formGroup]="form" (ngSubmit)="review()">
+      @if (sociosError()) {
+        <app-alert variant="error" [message]="sociosError()" />
+      }
+      @if (formError()) {
+        <app-alert variant="error" [message]="formError()" />
+      }
+      @if (activeSocios().length === 0 && !sociosLoading()) {
+        <app-empty-state
+          title="Sin socios activos"
+          description="Solo se listan socios con membresía activa."
+        />
+      } @else {
+        <div class="socio-search" [class.socio-search--error]="!!socioError()" (focusout)="onSearchBlur($event)">
+          <label class="socio-search__label" for="owed-socio-search">Socio</label>
+          <div class="socio-search__control">
+            <input
+              #socioSearch
+              id="owed-socio-search"
+              class="socio-search__field"
+              type="text"
+              role="combobox"
+              autocomplete="off"
+              placeholder="Buscar por nombre o número"
+              aria-autocomplete="list"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="listOpen() ? 'true' : 'false'"
+              [attr.aria-controls]="listOpen() ? listId : null"
+              [attr.aria-activedescendant]="listOpen() ? activeOptionId() : null"
+              [attr.aria-invalid]="socioError() ? 'true' : null"
+              [attr.aria-describedby]="socioError() ? 'owed-socio-error' : null"
+              [value]="query()"
+              (input)="onQueryInput($any($event.target).value)"
+              (focus)="onSearchFocus($event)"
+              (keydown)="onSearchKeydown($event)"
+            />
+            @if (query()) {
+              <button
+                type="button"
+                class="socio-search__clear"
+                aria-label="Limpiar búsqueda"
+                (mousedown)="keepFocus($event)"
+                (click)="clearSearch()"
+              >
+                Limpiar
+              </button>
+            }
+          </div>
+          @if (listOpen()) {
+            <ul class="socio-search__list" [id]="listId" role="listbox" aria-label="Socios activos">
+              @for (socio of filteredSocios(); track socio.id; let index = $index) {
+                <li
+                  role="option"
+                  [id]="listId + '-opt-' + index"
+                  [attr.aria-selected]="index === activeIndex()"
+                  [class.socio-search__option--active]="index === activeIndex()"
+                >
+                  <button
+                    type="button"
+                    class="socio-search__option"
+                    (mousedown)="keepFocus($event)"
+                    (click)="selectSocio(socio)"
+                  >
+                    <span class="socio-search__name">{{ socio.fullName }}</span>
+                    <span class="socio-search__code">{{ socio.memberCode }}</span>
+                  </button>
+                </li>
+              } @empty {
+                <li class="socio-search__empty" role="presentation">No se encontraron socios</li>
+              }
+            </ul>
+          }
+          @if (socioError()) {
+            <p class="socio-search__error" id="owed-socio-error">{{ socioError() }}</p>
+          }
+        </div>
+        <div class="owed-fees__row">
+          <app-input
+            label="Desde"
+            type="month"
+            formControlName="desde"
+            [max]="currentPeriod"
+            [error]="desdeError()"
+          />
+          <app-input
+            label="Hasta"
+            type="month"
+            formControlName="hasta"
+            [max]="currentPeriod"
+            [error]="hastaError()"
+          />
+        </div>
+        <p class="owed-fees__note">
+          Los meses se eligen en formato AAAA-MM. El rango tiene que ser cronológico, no
+          puede incluir meses futuros y no puede superar 36 meses.
+        </p>
+      }
+    </form>
+  }
+
+  <div modalFooter class="owed-fees__footer">
+    @if (step() === 'result') {
+      <app-button variant="primary" (click)="onClose()">Cerrar</app-button>
+    } @else if (step() === 'confirm') {
+      <button type="button" class="owed-fees__cancel" [disabled]="submitting()" (click)="backToForm()">
+        Volver
+      </button>
+      <app-button variant="primary" [disabled]="submitting()" (click)="submit()">
+        {{ submitting() ? 'Generando...' : 'Generar cuotas adeudadas' }}
+      </app-button>
+    } @else {
+      <button type="button" class="owed-fees__cancel" [disabled]="submitting()" (click)="onClose()">
+        Cancelar
+      </button>
+      <app-button
+        variant="primary"
+        [disabled]="submitting() || sociosLoading() || activeSocios().length === 0"
+        (click)="review()"
+      >
+        Revisar
+      </app-button>
+    }
+  </div>
+</app-modal>

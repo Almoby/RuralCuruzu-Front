@@ -18,6 +18,11 @@ import { filter } from 'rxjs';
 import { APP_ROUTES } from '../../core/constants/routes.constant';
 import { NotificationViewModel } from '../../core/interfaces/notification-api.interface';
 import { formatUnreadBadge } from '../../core/mappers/notification-api.mapper';
+import {
+  ADMIN_CUOTAS_FILTER_PARAM,
+  ADMIN_CUOTAS_REVIEW_PARAM,
+  reportedPaymentClickAction,
+} from '../../core/mappers/reported-payment-link';
 import { AuthService } from '../../core/services/auth.service';
 import { NotificationApiService } from '../../core/services/notification-api.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -202,7 +207,12 @@ export class HeaderComponent {
   }
 
   protected onNotificationClick(item: NotificationViewModel): void {
-    if (item.read || this.markingReadIds.has(item.id)) {
+    const action = reportedPaymentClickAction(this.user()?.role, item.type, item.read);
+    if (action.openReview) {
+      this.openReportedPayments();
+    }
+
+    if (!action.markAsRead || this.markingReadIds.has(item.id)) {
       return;
     }
 
@@ -223,6 +233,14 @@ export class HeaderComponent {
           this.markingReadIds.delete(item.id);
         },
       });
+  }
+
+  private openReportedPayments(): void {
+    this.closePanels();
+    void this.router.navigate(['/', ...APP_ROUTES.admin.fees.split('/')], {
+      queryParams: { [ADMIN_CUOTAS_FILTER_PARAM]: ADMIN_CUOTAS_REVIEW_PARAM },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected goToChangePassword(): void {

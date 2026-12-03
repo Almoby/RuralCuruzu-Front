@@ -1,0 +1,248 @@
+.owed-fees {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.owed-fees__lead {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.owed-fees__note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.socio-search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.socio-search__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.socio-search__control {
+  position: relative;
+}
+
+.socio-search__field {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 4.5rem 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: var(--focus-ring);
+  }
+}
+
+.socio-search--error .socio-search__field {
+  border-color: var(--color-danger);
+}
+
+.socio-search__clear {
+  position: absolute;
+  top: 50%;
+  right: 0.4rem;
+  transform: translateY(-50%);
+  min-height: 1.75rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-neutral-bg);
+  }
+}
+
+.socio-search__list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% - 0.15rem);
+  left: 0;
+  right: 0;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  box-shadow: var(--shadow-md);
+}
+
+.socio-search__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.socio-search__option--active .socio-search__option,
+.socio-search__option:hover {
+  background: var(--color-primary-bg);
+}
+
+.socio-search__name {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+}
+
+.socio-search__code {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+
+@media (max-width: 480px) {
+  .socio-search__option {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+}
+
+.socio-search__empty,
+.socio-search__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.socio-search__empty {
+  padding: 0.65rem 0.7rem;
+  color: var(--color-muted);
+}
+
+.socio-search__error {
+  font-size: var(--font-size-xs);
+  color: var(--color-danger);
+}
+
+.owed-fees__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.owed-fees__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  dt,
+  dd {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  dt {
+    color: var(--color-muted);
+  }
+
+  dd {
+    font-weight: var(--font-weight-semibold);
+    text-align: right;
+  }
+}
+
+.owed-fees__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  p,
+  ul {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+  }
+
+  ul {
+    padding-left: 1.1rem;
+  }
+}
+
+.owed-fees__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.owed-fees__cancel {
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+@media (max-width: 640px) {
+  .owed-fees__row,
+  .owed-fees__facts div {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+
+  .owed-fees__facts dd {
+    text-align: left;
+  }
+
+  .owed-fees__footer {
+    flex-direction: column-reverse;
+  }
+}

@@ -25,8 +25,11 @@ export type SocioCategoriaCuota = 'ACTIVO' | 'ADHERENTE';
 
 export type GeneracionCuotasOrigen = 'AUTOMATICA' | 'MANUAL';
 
-/** UI tabs aligned with ResumenCuotasResponse counts. */
-export type AdminCuotaFilter = 'all' | 'pending' | 'approved' | 'rejected';
+/**
+ * Gestión de Cuotas tabs. Counts come from the loaded list, not from resumen.
+ * `other` is ANULADA and stays visible only in Todos.
+ */
+export type AdminCuotaFilter = 'all' | 'overdue' | 'pending' | 'review' | 'paid' | 'rejected';
 
 /** GET /admin/cuotas query */
 export interface ListarCuotasAdminParams {
@@ -129,6 +132,13 @@ export interface RegistrarPagoResponseDto {
   mensaje?: string;
   montoTotal?: number;
   cuotas?: CuotaResponseDto[];
+}
+
+/** POST /admin/cuotas/adeudadas body. Confirmed by backend. */
+export interface GenerarCuotasAdeudadasRequest {
+  socioId: string;
+  desde: string;
+  hasta: string;
 }
 
 /** POST /admin/cuotas/generar response */

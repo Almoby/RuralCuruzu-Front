@@ -7,7 +7,16 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
-export type InputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date';
+export type InputType =
+  | 'text'
+  | 'email'
+  | 'password'
+  | 'number'
+  | 'tel'
+  | 'url'
+  | 'search'
+  | 'date'
+  | 'month';
 
 @Component({
   selector: 'app-input',
@@ -32,6 +41,8 @@ export class AppInput implements ControlValueAccessor {
   readonly disabled = input(false);
   /** Native maxlength; omit or null for no limit. */
   readonly maxLength = input<number | null>(null);
+  readonly min = input<string | null>(null);
+  readonly max = input<string | null>(null);
   readonly id = input(`app-input-${crypto.randomUUID()}`);
 
   protected readonly value = signal('');

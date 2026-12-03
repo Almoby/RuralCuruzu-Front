@@ -17,7 +17,11 @@
         <app-icon name="refresh" [size]="16" />
         Generar cuotas
       </app-button>
-      <app-button variant="primary" (click)="openPaymentModal()">
+      <app-button variant="outline" [disabled]="submitting()" (click)="openOwedFeesModal()">
+        <app-icon name="plus" [size]="16" />
+        Agregar cuotas adeudadas
+      </app-button>
+      <app-button class="dues__pay-action" variant="primary" (click)="openPaymentModal()">
         <app-icon name="plus" [size]="16" />
         Registrar pago
       </app-button>
@@ -51,26 +55,42 @@
         }
       </div>
 
-      <div class="dues__filters" role="tablist" aria-label="Filtro de pagos">
-        @for (tab of filterTabs(); track tab.value) {
-          <button
-            type="button"
-            class="dues__filter"
-            role="tab"
-            [attr.aria-selected]="filter() === tab.value"
-            [class.dues__filter--active]="filter() === tab.value"
-            (click)="setFilter(tab.value)"
-          >
-            {{ tab.label }} ({{ tab.count }})
-          </button>
+      <div class="dues__list-tools">
+        <div
+          class="dues__filters"
+          role="tablist"
+          aria-label="Filtro por estado. Las cantidades son el total de cada estado."
+        >
+          @for (tab of filterTabs(); track tab.value) {
+            <button
+              type="button"
+              class="dues__filter"
+              role="tab"
+              [attr.aria-selected]="filter() === tab.value"
+              [class.dues__filter--active]="filter() === tab.value"
+              (click)="setFilter(tab.value)"
+            >
+              {{ tab.label }} ({{ tab.count }})
+            </button>
+          }
+        </div>
+        <p class="dues__filters-note">
+          Las cantidades son el total de cada estado y no cambian al buscar.
+        </p>
+        <div class="dues__search">
+          <app-search
+            placeholder="Buscar por nombre, apellido o número de socio"
+            [searchTerm]="searchTerm()"
+            (valueChange)="onSearch($event)"
+          />
+        </div>
+        @if (searchResultLabel()) {
+          <p class="dues__search-result">{{ searchResultLabel() }}</p>
         }
       </div>
 
       @if (viewState() === 'empty') {
-        <app-empty-state
-          title="Sin pagos"
-          description="No hay movimientos para el filtro seleccionado."
-        />
+        <app-empty-state [title]="emptyMessage()" />
       } @else {
         <div class="dues__grid">
           @for (payment of filteredPayments(); track payment.id) {
@@ -90,6 +110,15 @@
       }
     }
   }
+
+  <app-add-owed-fees-modal
+    [open]="owedFeesOpen()"
+    [submitting]="submitting()"
+    [errorMessage]="owedFeesError()"
+    [result]="owedFeesResult()"
+    (close)="closeOwedFeesModal()"
+    (confirm)="generateOwedFees($event)"
+  />
 
   <app-register-payment-modal
     [open]="paymentModalOpen()"

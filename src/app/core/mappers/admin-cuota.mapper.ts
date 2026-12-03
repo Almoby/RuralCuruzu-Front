@@ -1,4 +1,5 @@
 import { BadgeVariant } from '../../shared/components';
+import { cuotaFilterBucket } from './cuota-filter';
 import { formatPeriodLabel } from '../../shared/utils';
 import {
   AdminCobranzaPorCategoriaViewModel,
@@ -166,26 +167,6 @@ export function categoriaCuotaLabel(categoria: SocioCategoriaCuota | undefined):
       return 'Adherente';
     default:
       return NOT_PROVIDED;
-  }
-}
-
-/**
- * Pending tab matches resumen description:
- * pendientes incluye vencidas y en revisión (+ informada).
- */
-export function cuotaFilterBucket(estado: CuotaEstado): AdminCuotaFilter | 'other' {
-  switch (estado) {
-    case 'PENDIENTE':
-    case 'VENCIDA':
-    case 'EN_REVISION':
-    case 'INFORMADA':
-      return 'pending';
-    case 'PAGADA':
-      return 'approved';
-    case 'RECHAZADA':
-      return 'rejected';
-    default:
-      return 'other';
   }
 }
 
