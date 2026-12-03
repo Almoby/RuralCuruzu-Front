@@ -64,6 +64,8 @@ export interface SocioPaymentsCuotaItem {
   amount: number;
   dueDate: string;
   dueDateLabel: string;
+  /** "Vence el …" or "Venció el …". Empty when the backend date is missing or invalid. */
+  duePhrase: string;
   estado: CuotaEstado | null;
   estadoLabel: string;
   memberCode: string;
@@ -106,7 +108,20 @@ export interface SocioPaymentsBankDetails {
 
 export interface SocioPaymentsViewModel {
   currentCuota: SocioPaymentsCuotaItem | null;
+  /** Every cuota except the highest period. Kept for the existing split; the screen lists by estado. */
   previousCuotas: SocioPaymentsCuotaItem[];
+  /** PENDIENTE, VENCIDA and RECHAZADA, oldest period first. Includes the current cuota when it matches. */
+  owedCuotas: SocioPaymentsCuotaItem[];
+  /** INFORMADA and EN_REVISION. Included in debtTotal, excluded from pendingTotal. */
+  inReviewCuotas: SocioPaymentsCuotaItem[];
+  /** PAGADA, newest period first. */
+  paidCuotas: SocioPaymentsCuotaItem[];
+  /** Unapproved cuotas, including INFORMADA and EN_REVISION. */
+  debtTotal: number;
+  /** PENDIENTE, VENCIDA and RECHAZADA only. */
+  pendingTotal: number;
+  /** INFORMADA and EN_REVISION only. */
+  inReviewTotal: number;
   receipts: SocioPaymentsReceiptItem[];
   bank: SocioPaymentsBankDetails | null;
   memberCode: string;

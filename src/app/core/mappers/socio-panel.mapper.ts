@@ -25,6 +25,10 @@ import {
   formatSocioBenefitUsageLabel,
   isSocioBenefitUsageExhausted,
 } from './socio-benefit.mapper';
+import {
+  cuotaTotalsForCuotas,
+  mapSocioCuotaDtoToViewModel,
+} from './socio-payments.mapper';
 
 const PREVIEW_LIMIT = 3;
 const UNPAID_STATES: ReadonlySet<CuotaEstado> = new Set([
@@ -236,10 +240,16 @@ function buildFinancial(
 
   const dueLabel = formatLocalDateLabel(currentCuota?.fechaVencimiento);
   const lastPaymentDate = formatDateTimeLabel(lastPayment?.fechaPago);
+  const totals = cuotaTotalsForCuotas(
+    cuotas.map((cuota, index) => mapSocioCuotaDtoToViewModel(cuota, index)),
+  );
 
   return {
     monthlyFee: num(currentCuota?.importe),
     monthlyFeeHint: dueLabel ? `Vence el ${dueLabel}` : 'Sin vencimiento informado',
+    debtTotal: totals.debtTotal,
+    pendingTotal: totals.pendingToReport,
+    inReviewTotal: totals.inReviewTotal,
     savingsTotal,
     benefitsUsedCount,
     benefitsUsedHint:

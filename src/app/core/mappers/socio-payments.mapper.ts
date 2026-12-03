@@ -14,6 +14,7 @@ import {
   SocioPaymentsViewModel,
 } from '../interfaces/socio-payments.interface';
 import { medioPagoLabel } from './admin-cuota.mapper';
+import { cuotaDuePhrase } from './socio-due-date';
 import { formatFeePeriodTitle, formatPeriodLabel } from '../../shared/utils';
 import { BankDetailRow } from '../interfaces/fee.interface';
 
@@ -35,6 +36,26 @@ const PENDING_ONLINE_CUOTA_STATES: ReadonlySet<CuotaEstado> = new Set([
   'INFORMADA',
   'EN_REVISION',
 ]);
+
+const REVIEW_STATES: ReadonlySet<CuotaEstado> = PENDING_ONLINE_CUOTA_STATES;
+
+/** Cuotas que siguen en la deuda: sin pago aprobado. PAGADA y ANULADA quedan afuera. */
+const DEBT_STATES: ReadonlySet<CuotaEstado> = new Set([
+  'PENDIENTE',
+  'VENCIDA',
+  'RECHAZADA',
+  'INFORMADA',
+  'EN_REVISION',
+]);
+
+export interface SocioCuotaTotals {
+  /** PENDIENTE, VENCIDA, RECHAZADA, INFORMADA y EN_REVISION. */
+  debtTotal: number;
+  /** Solo PENDIENTE, VENCIDA y RECHAZADA. */
+  pendingToReport: number;
+  /** Solo INFORMADA y EN_REVISION. */
+  inReviewTotal: number;
+}
 
 function num(value: number | null | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -187,6 +208,7 @@ export function mapSocioCuotaDtoToViewModel(
     amount: num(dto.importe),
     dueDate: text(dto.fechaVencimiento),
     dueDateLabel: formatLocalDateLabel(dto.fechaVencimiento) || 'Sin vencimiento',
+    duePhrase: cuotaDuePhrase(estado, dto.fechaVencimiento, todayLocalDateIso()),
     estado,
     estadoLabel: cuotaEstadoLabel(estado),
     memberCode: text(dto.socioNumeroSocio),
@@ -261,10 +283,76 @@ export function buildSocioBankDetailRows(
   ];
 }
 
+function byPeriodAscending(
+  a: SocioPaymentsCuotaItem,
+  b: SocioPaymentsCuotaItem,
+): number {
+  return parsePeriodSortKey(a.period) - parsePeriodSortKey(b.period);
+}
+
+function byPeriodDescending(
+  a: SocioPaymentsCuotaItem,
+  b: SocioPaymentsCuotaItem,
+): number {
+  return parsePeriodSortKey(b.period) - parsePeriodSortKey(a.period);
+}
+
+/**
+ * One row from GET /socio/cuotas is one cuota. `pagoVigente` belongs to that
+ * cuota; other payment attempts come from GET /pagos and are not added here.
+ * The same periodo + importe counts once. A different importe is kept.
+ * A row without periodo is keyed by its own id, so it is not merged away.
+ */
+function cuotaDedupeKey(cuota: SocioPaymentsCuotaItem): string {
+  const period = cuota.period.trim();
+  return period ? `${period}|${cuota.amount}` : `id:${cuota.id}|${cuota.amount}`;
+}
+
+function sumDistinctCuotas(
+  cuotas: readonly SocioPaymentsCuotaItem[],
+  states: ReadonlySet<CuotaEstado>,
+): number {
+  const seen = new Set<string>();
+  let total = 0;
+
+  for (const cuota of cuotas) {
+    if (cuota.estado == null || !states.has(cuota.estado)) {
+      continue;
+    }
+    const key = cuotaDedupeKey(cuota);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    total += cuota.amount;
+  }
+
+  return total;
+}
+
+/** Shared debt figures for Mis Pagos and Mi Panel. */
+export function cuotaTotalsForCuotas(
+  cuotas: readonly SocioPaymentsCuotaItem[],
+): SocioCuotaTotals {
+  return {
+    debtTotal: sumDistinctCuotas(cuotas, DEBT_STATES),
+    pendingToReport: sumDistinctCuotas(cuotas, REPORTABLE_STATES),
+    inReviewTotal: sumDistinctCuotas(cuotas, REVIEW_STATES),
+  };
+}
+
+/** Pendiente de informar: PENDIENTE, VENCIDA y RECHAZADA. */
+export function pendingTotalForCuotas(
+  cuotas: readonly SocioPaymentsCuotaItem[],
+): number {
+  return cuotaTotalsForCuotas(cuotas).pendingToReport;
+}
+
 /**
  * Metrics / lists derived from full Socio responses:
  * - currentCuota: highest `periodo` (YYYY-MM)
  * - previousCuotas: remaining cuotas
+ * - owed / in-review / paid: same rows, grouped by estado, without inventing periods
  * - receipts: all payment attempts (GET /pagos), newest first — powers Comprobantes + download
  */
 export function mapSocioPaymentsBundleToViewModel(
@@ -277,6 +365,16 @@ export function mapSocioPaymentsBundleToViewModel(
 
   const currentCuota = cuotas[0] ?? null;
   const previousCuotas = cuotas.slice(1);
+  const owedCuotas = cuotas
+    .filter((cuota) => cuota.estado != null && REPORTABLE_STATES.has(cuota.estado))
+    .sort(byPeriodAscending);
+  const inReviewCuotas = cuotas
+    .filter((cuota) => cuota.estado != null && REVIEW_STATES.has(cuota.estado))
+    .sort(byPeriodDescending);
+  const paidCuotas = cuotas
+    .filter((cuota) => cuota.estado === 'PAGADA')
+    .sort(byPeriodDescending);
+  const totals = cuotaTotalsForCuotas(cuotas);
 
   const receipts = (bundle.pagos ?? [])
     .slice()
@@ -300,6 +398,12 @@ export function mapSocioPaymentsBundleToViewModel(
   return {
     currentCuota,
     previousCuotas,
+    owedCuotas,
+    inReviewCuotas,
+    paidCuotas,
+    debtTotal: totals.debtTotal,
+    pendingTotal: totals.pendingToReport,
+    inReviewTotal: totals.inReviewTotal,
     receipts,
     bank,
     memberCode,

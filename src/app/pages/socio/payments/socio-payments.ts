@@ -28,6 +28,7 @@ import { UserIdentityService } from '../../../core/services/user-identity.servic
 import { ApiError } from '../../../core/interfaces/api-response.interface';
 import {
   BankDetailRow,
+  SocioPaymentsCuotaItem,
   SocioPaymentsReceiptItem,
   SocioPaymentsViewModel,
 } from '../../../core/interfaces/socio-payments.interface';
@@ -36,6 +37,7 @@ import {
   mapSocioPaymentsBundleToViewModel,
   todayLocalDateIso,
 } from '../../../core/mappers/socio-payments.mapper';
+import { resolveSocioPaymentsSummary } from '../../../core/mappers/socio-payments.summary';
 import {
   AppAlert,
   AppButton,
@@ -62,6 +64,12 @@ const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 const EMPTY_PAYMENTS: SocioPaymentsViewModel = {
   currentCuota: null,
   previousCuotas: [],
+  owedCuotas: [],
+  inReviewCuotas: [],
+  paidCuotas: [],
+  debtTotal: 0,
+  pendingTotal: 0,
+  inReviewTotal: 0,
   receipts: [],
   bank: null,
   memberCode: '',
@@ -119,6 +127,8 @@ export class SocioPayments {
     'No pudimos cargar tus pagos. Reintentá en unos segundos.',
   );
   readonly reportModalOpen = signal(false);
+  /** Cuota elegida para la transferencia. El envío no vuelve a currentFee(). */
+  private readonly selectedCuotaId = signal<string | null>(null);
   readonly transferStep = signal<TransferStep>(1);
   readonly selectedFile = signal<File | null>(null);
   readonly fileError = signal('');
@@ -132,6 +142,30 @@ export class SocioPayments {
   });
 
   readonly currentFee = computed(() => this.data().currentCuota);
+  readonly owedCuotas = computed(() => this.data().owedCuotas);
+  readonly inReviewCuotas = computed(() => this.data().inReviewCuotas);
+  readonly paidCuotas = computed(() => this.data().paidCuotas);
+  readonly debtTotal = computed(() => this.data().debtTotal);
+  readonly pendingTotal = computed(() => this.data().pendingTotal);
+  readonly inReviewTotal = computed(() => this.data().inReviewTotal);
+  readonly summary = computed(() => {
+    const data = this.data();
+    const cuotaCount =
+      (data.currentCuota ? 1 : 0) + data.previousCuotas.length;
+    return resolveSocioPaymentsSummary({
+      cuotaCount,
+      paidCount: data.paidCuotas.length,
+      owedEstados: data.owedCuotas.map((cuota) => cuota.estado),
+      reviewCount: data.inReviewCuotas.length,
+      debtTotal: data.debtTotal,
+      pendingTotal: data.pendingTotal,
+      inReviewTotal: data.inReviewTotal,
+    });
+  });
+  readonly summaryCuota = computed(() => {
+    const index = this.summary().focusOwedIndex;
+    return index == null ? null : (this.owedCuotas()[index] ?? null);
+  });
   readonly receipts = computed(() => this.data().receipts);
 
   readonly memberCode = computed(() => {
@@ -139,21 +173,27 @@ export class SocioPayments {
     return fromData || this.userIdentity.socioNumero() || '';
   });
 
+  readonly selectedFee = computed(() => this.findCuotaById(this.selectedCuotaId()));
+
   readonly transferModalSubtitle = computed(() => {
+    const fee = this.selectedFee();
+    const detail = fee
+      ? `${fee.periodTitle} · ${this.currencyPipe.transform(fee.amount)}`
+      : '';
     switch (this.transferStep()) {
       case 1:
-        return 'Datos para acreditar el pago';
+        return detail || 'Datos para acreditar el pago';
       case 2:
-        return 'Adjuntá el comprobante';
+        return detail || 'Adjuntá el comprobante';
       case 3:
         return 'Pago informado';
       default:
-        return 'Datos para acreditar el pago';
+        return detail || 'Datos para acreditar el pago';
     }
   });
 
   readonly bankRows = computed((): BankDetailRow[] => {
-    const fee = this.currentFee();
+    const fee = this.selectedFee();
     if (!fee) {
       return [];
     }
@@ -228,13 +268,25 @@ export class SocioPayments {
       });
   }
 
+  protected cuotaStatusClass(estado: SocioPaymentsCuotaItem['estado']): string {
+    if (estado === 'VENCIDA') {
+      return 'receipts__status receipts__status--vencida';
+    }
+    if (estado === 'PENDIENTE' || estado === 'RECHAZADA') {
+      return 'receipts__status receipts__status--pendiente';
+    }
+    if (estado === 'INFORMADA' || estado === 'EN_REVISION') {
+      return 'receipts__status receipts__status--revision';
+    }
+    return 'receipts__status';
+  }
+
   protected retry(): void {
     this.reload$.next();
   }
 
-  openReportModal(): void {
-    const fee = this.currentFee();
-    if (!fee?.canReportPayment) {
+  openReportModal(cuota: SocioPaymentsCuotaItem | null): void {
+    if (!cuota?.id || !cuota.canReportPayment) {
       this.notifications.error(
         'Esta cuota no admite informar un pago en su estado actual.',
       );
@@ -246,6 +298,7 @@ export class SocioPayments {
       );
       return;
     }
+    this.selectedCuotaId.set(cuota.id);
     this.resetTransferForm();
     this.transferStep.set(1);
     this.reportModalOpen.set(true);
@@ -258,6 +311,7 @@ export class SocioPayments {
     this.reportModalOpen.set(false);
     this.resetTransferForm();
     this.transferStep.set(1);
+    this.selectedCuotaId.set(null);
   }
 
   goToTransferStep(step: TransferStep): void {
@@ -319,11 +373,15 @@ export class SocioPayments {
       return;
     }
 
-    const fee = this.currentFee();
-    if (!fee?.canReportPayment) {
+    const fee = this.findCuotaById(this.selectedCuotaId());
+    if (!fee) {
       this.notifications.error(
-        'Esta cuota no admite informar un pago en su estado actual.',
+        'No encontramos esa cuota. Actualizá la pantalla e intentá de nuevo.',
       );
+      return;
+    }
+    if (!fee.canReportPayment) {
+      this.notifications.error('Esta cuota ya no admite informar un pago.');
       return;
     }
 
@@ -423,6 +481,15 @@ export class SocioPayments {
       return 'El archivo no puede superar los 5 MB.';
     }
     return '';
+  }
+
+  private findCuotaById(id: string | null): SocioPaymentsCuotaItem | null {
+    if (!id) {
+      return null;
+    }
+    const data = this.data();
+    const cuotas = [data.currentCuota, ...data.previousCuotas];
+    return cuotas.find((cuota) => cuota?.id === id) ?? null;
   }
 
   private resetTransferForm(): void {

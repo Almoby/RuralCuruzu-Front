@@ -26,6 +26,11 @@
         <div class="fee-banner__content">
           <p class="fee-banner__title">{{ status.title }}</p>
           <p class="fee-banner__text">{{ status.message }}</p>
+          @if (status.status === 'overdue') {
+            <a class="fee-banner__action" [routerLink]="routeLink(routes.socio.payments)">
+              Ver deuda y pagos
+            </a>
+          }
         </div>
       </div>
     }
@@ -52,6 +57,15 @@
           <p class="info-card__label">Cuota mensual</p>
           <p class="info-card__value">{{ finance.monthlyFee | currencyArs }}</p>
           <p class="info-card__hint">{{ finance.monthlyFeeHint }}</p>
+        </article>
+
+        <article class="info-card">
+          <p class="info-card__label">Deuda total</p>
+          <p class="info-card__value">{{ finance.debtTotal | currencyArs }}</p>
+          <p class="info-card__hint">
+            Pendiente de informar {{ finance.pendingTotal | currencyArs }}. En revisión
+            {{ finance.inReviewTotal | currencyArs }}.
+          </p>
         </article>
 
         <article class="info-card">

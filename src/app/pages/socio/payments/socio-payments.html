@@ -11,18 +11,74 @@
   } @else if (!currentFee()) {
     <app-empty-state
       title="Sin cuotas"
-      description="Todavía no hay cuotas asociadas a tu cuenta."
+      description="Todavía no hay cuotas registradas."
     />
   } @else {
-    @if (currentFee(); as fee) {
-      <article class="fee-hero" aria-label="Cuota del mes">
-        <p class="fee-hero__label">{{ fee.periodTitle }}</p>
-        <p class="fee-hero__amount">{{ fee.amount | currencyArs }}</p>
-        <p class="fee-hero__due">
-          <app-icon name="alert_circle" [size]="14" />
-          <span>Vence el {{ fee.dueDateLabel }}</span>
+    @if (summary().kind === 'clear') {
+      <article class="fee-hero fee-hero--clear" aria-label="Estás al día">
+        <p class="fee-hero__label">Estás al día</p>
+        <p class="fee-hero__note">Tus cuotas registradas están pagadas.</p>
+      </article>
+    } @else if (summaryCuota(); as cuota) {
+      <article
+        class="fee-hero"
+        [class.fee-hero--current]="summary().kind === 'current'"
+        [class.fee-hero--overdue]="summary().kind === 'single-overdue'"
+        [class.fee-hero--neutral]="summary().kind === 'open'"
+        [attr.aria-label]="summary().kind === 'current' ? 'Cuota del mes' : 'Cuota pendiente'"
+      >
+        <p class="fee-hero__label">{{ cuota.periodTitle }}</p>
+        <p class="fee-hero__amount">{{ cuota.amount | currencyArs }}</p>
+        @if (cuota.duePhrase) {
+          <p class="fee-hero__due">
+            <app-icon name="alert_circle" [size]="14" />
+            <span>{{ cuota.duePhrase }}</span>
+          </p>
+        }
+        <p class="fee-hero__note">Estado: {{ cuota.estadoLabel }}</p>
+      </article>
+    } @else if (summary().kind === 'review') {
+      <article class="fee-hero" aria-label="Pagos en revisión">
+        <p class="fee-hero__label">Pagos en revisión</p>
+        <p class="fee-hero__amount">{{ debtTotal() | currencyArs }}</p>
+        <p class="fee-hero__note">
+          Informaste transferencias que todavía no fueron aprobadas. La deuda sigue vigente.
         </p>
-        <p class="fee-hero__status">Estado: {{ fee.estadoLabel }}</p>
+      </article>
+    } @else if (summary().showDebtTotal) {
+      <article
+        class="fee-hero"
+        [class.fee-hero--overdue]="summary().kind === 'overdue'"
+        [class.fee-hero--neutral]="summary().kind === 'open'"
+        aria-label="Resumen de deuda"
+      >
+        <p class="fee-hero__label">Deuda total</p>
+        <p class="fee-hero__amount">{{ debtTotal() | currencyArs }}</p>
+        <p class="fee-hero__note">
+          @if (summary().kind === 'overdue') {
+            Tenés cuotas vencidas. La deuda baja cuando el pago queda aprobado.
+          } @else if (summary().showReviewSplit) {
+            La deuda incluye transferencias que todavía no fueron aprobadas.
+          } @else {
+            Estas cuotas todavía no tienen una transferencia informada.
+          }
+        </p>
+        @if (summary().showPendingSplit || summary().showReviewSplit) {
+          <ul class="fee-hero__facts">
+            @if (summary().showPendingSplit) {
+              <li>
+                <span>Cuotas pendientes de pago</span>
+                <strong>{{ pendingTotal() | currencyArs }}</strong>
+              </li>
+            }
+            @if (summary().showReviewSplit) {
+              <li>
+                <span>Transferencias en revisión</span>
+                <strong>{{ inReviewTotal() | currencyArs }}</strong>
+              </li>
+            }
+          </ul>
+        }
       </article>
     }
 
@@ -43,13 +99,14 @@
           </span>
           <h3 class="option-card__title">Transferencia bancaria</h3>
           <p class="option-card__desc">
-            Realizá una transferencia y adjuntá el comprobante para que el equipo lo verifique.
+            Realizá una transferencia y adjuntá el comprobante correspondiente a la cuota
+            que querés abonar.
           </p>
           <button
             type="button"
             class="option-card__action"
             [disabled]="!canPayCurrent()"
-            (click)="openReportModal()"
+            (click)="openReportModal(currentFee())"
           >
             <span>Ver datos bancarios</span>
             <app-icon name="chevron_right" [size]="13" />
@@ -58,7 +115,97 @@
       </div>
     </section>
 
-    <section class="payments-section receipts" aria-labelledby="receipts-title">
+    <section class="payments-section payments-section--owed" aria-labelledby="owed-title">
+      <div class="cuota-summary">
+        <h2 id="owed-title" class="payments-section__title">Cuotas adeudadas</h2>
+      </div>
+
+      @if (owedCuotas().length === 0) {
+        <p class="receipts__empty">No tenés cuotas pendientes, vencidas ni rechazadas.</p>
+      } @else {
+        <ul class="receipts__list">
+          @for (cuota of owedCuotas(); track cuota.id) {
+            <li class="receipts__item">
+              <div class="receipts__body">
+                <p class="receipts__name">{{ cuota.periodTitle }}</p>
+                @if (cuota.duePhrase) {
+                  <p class="receipts__meta">{{ cuota.duePhrase }}</p>
+                }
+              </div>
+              <div class="receipts__aside">
+                <p class="receipts__amount">{{ cuota.amount | currencyArs }}</p>
+                <p [class]="cuotaStatusClass(cuota.estado)">{{ cuota.estadoLabel }}</p>
+                @if (cuota.canReportPayment) {
+                  <button
+                    type="button"
+                    class="receipts__download"
+                    (click)="openReportModal(cuota)"
+                  >
+                    Informar pago
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="payments-section payments-section--review" aria-labelledby="review-title">
+      <div class="cuota-summary">
+        <h2 id="review-title" class="payments-section__title">Pagos en revisión</h2>
+      </div>
+      @if (inReviewCuotas().length === 0) {
+        <p class="receipts__empty">No tenés pagos en revisión.</p>
+      } @else {
+        <p class="receipts__empty">
+          Ya informaste estas transferencias. Siguen en la deuda hasta que el equipo las
+          apruebe.
+        </p>
+        <ul class="receipts__list">
+          @for (cuota of inReviewCuotas(); track cuota.id) {
+            <li class="receipts__item">
+              <div class="receipts__body">
+                <p class="receipts__name">{{ cuota.periodTitle }}</p>
+                @if (cuota.duePhrase) {
+                  <p class="receipts__meta">{{ cuota.duePhrase }}</p>
+                }
+              </div>
+              <div class="receipts__aside">
+                <p class="receipts__amount">{{ cuota.amount | currencyArs }}</p>
+                <p [class]="cuotaStatusClass(cuota.estado)">{{ cuota.estadoLabel }}</p>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="payments-section payments-section--quiet" aria-labelledby="paid-title">
+      <h2 id="paid-title" class="payments-section__title">Cuotas pagadas</h2>
+      @if (paidCuotas().length === 0) {
+        <p class="receipts__empty">Todavía no hay cuotas pagadas.</p>
+      } @else {
+        <ul class="receipts__list">
+          @for (cuota of paidCuotas(); track cuota.id) {
+            <li class="receipts__item">
+              <div class="receipts__body">
+                <p class="receipts__name">{{ cuota.periodTitle }}</p>
+                @if (cuota.duePhrase) {
+                  <p class="receipts__meta">{{ cuota.duePhrase }}</p>
+                }
+              </div>
+              <div class="receipts__aside">
+                <p class="receipts__amount">{{ cuota.amount | currencyArs }}</p>
+                <p class="receipts__status">{{ cuota.estadoLabel }}</p>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="payments-section payments-section--quiet receipts" aria-labelledby="receipts-title">
       <h2 id="receipts-title" class="payments-section__title">Comprobantes</h2>
 
       @if (receipts().length === 0) {
@@ -113,6 +260,9 @@
     (close)="closeReportModal()"
   >
     <div class="transfer-modal">
+      @if (selectedFee(); as fee) {
+        <p class="transfer-help">{{ fee.periodTitle }} · {{ fee.amount | currencyArs }}</p>
+      }
       <ol class="transfer-stepper" aria-label="Pasos de la transferencia">
         <li
           class="transfer-stepper__step"

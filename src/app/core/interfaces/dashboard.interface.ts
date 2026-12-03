@@ -166,6 +166,10 @@ export interface QuickAccessItem {
 export interface MemberFinancialSummary {
   monthlyFee: number;
   monthlyFeeHint: string;
+  /** Same figures as Mis Pagos, from cuotaTotalsForCuotas(). */
+  debtTotal: number;
+  pendingTotal: number;
+  inReviewTotal: number;
   savingsTotal: number;
   benefitsUsedCount: number;
   benefitsUsedHint: string;
